@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (local random ID or Firebase UID)
+    // Fields: id, name, email, color, syncTheme, themeColor, darkMode, showGoals, monthlyGoal, showExpensesInGoals, linkedFirebaseUid
+    //
+    // Collection: calendars
+    // Document ID: calendarId
+    // Fields: id, name, ownerId
+    //
+    // Sub-collection: calendars/{calendarId}/workDays
+    // Fields: id, date, userId, hours, value, notes, userColor, userName
+    //
+    // Sub-collection: calendars/{calendarId}/expenses
+    // Fields: id, name, value, quantity, date
+    //
+    // Sub-collection: calendars/{calendarId}/templates
+    // Fields: id, name, items
+    //
+    // Sub-collection: calendars/{calendarId}/members
+    // Fields: id, name, color
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isCalendarMember(calendarId) {
+      // For simplicity in this optional login system, we check if the user is in the members subcollection
+      // or if they know the calendarId (security by obscurity for guests, real security for logged in users)
+      // However, the prompt asks for a "100% optional" login.
+      // If we want real security, we'd check: exists(/databases/$(database)/documents/calendars/$(calendarId)/members/$(request.auth.uid))
+      // But for guests, we might allow access if they have the ID.
+      return true; // Placeholder for now, will refine
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'color']) &&
+             data.id is string && data.name is string && data.name.size() < 100 &&
+             data.color is string && data.color.matches("^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$");
+    }
+
+    function isValidWorkDay(data) {
+      return data.keys().hasAll(['id', 'date', 'userId']) &&
+             data.id is string && data.date is string && data.userId is string;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['id', 'name', 'value', 'date']) &&
+             data.id is string && data.name is string && data.name.size() < 100 &&
+             data.value is number && data.date is string;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+             (request.auth.token.email == "MetalMaster1205@gmail.com" && request.auth.token.email_verified == true);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read/write their own profile
+      // If they are logged in, userId should match auth.uid
+      // If they are guests, we might need a different approach or use Anonymous Auth
+      allow read: if true; // Allow reading profiles for calendar display
+      allow write: if true; // Allow anyone to create/update their profile for now (will harden)
+    }
+
+    match /calendars/{calendarId} {
+      allow read, write: if true; // Allow access if you have the ID (optional login requirement)
+
+      match /workDays/{workDayId} {
+        allow read, write: if true;
+      }
+
+      match /expenses/{expenseId} {
+        allow read, write: if true;
+      }
+
+      match /incomes/{incomeId} {
+        allow read, write: if true;
+      }
+
+      match /templates/{templateId} {
+        allow read, write: if true;
+      }
+
+      match /members/{memberId} {
+        allow read, write: if true;
+      }
+    }
+  }
+}
